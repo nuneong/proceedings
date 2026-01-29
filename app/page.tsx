@@ -1,65 +1,107 @@
-import Image from "next/image";
+"use client";
+import { useState } from "react";
 
 export default function Home() {
+  const [file, setFile] = useState<File | null>(null);
+  const [model, setModel] = useState("gpt-4o-mini-transcribe");
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async () => {
+    if (!file) return alert("파일을 선택하세요");
+    setLoading(true);
+    setData(null);
+    setError(null);
+
+    const form = new FormData();
+    form.append("file", file);
+    form.append("model", model);
+    form.append("format", "verbose_json");
+
+    try {
+      const res = await fetch("/api/transcribe", {
+        method: "POST",
+        body: form,
+      });
+      const json = await res.json();
+
+      if (!res.ok) {
+        setError(json?.error ?? "변환에 실패했습니다.");
+        return;
+      }
+      setData(json);
+    } catch (e: any) {
+      setError(e?.message ?? "네트워크 오류가 발생했습니다.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="p-10 space-y-4">
+      <h1 className="text-2xl font-bold">파일 → 자막 생성(STT)</h1>
+
+      <input
+        type="file"
+        accept="audio/*,video/*"
+        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+      />
+
+      <div className="space-x-2">
+        <label>모델: </label>
+        <select
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          className="border p-1"
+        >
+          <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option>
+          <option value="gpt-4o-transcribe">gpt-4o-transcribe</option>
+          <option value="whisper-1">whisper-1</option>
+        </select>
+      </div>
+
+      <button
+        onClick={run}
+        disabled={loading}
+        className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-60"
+      >
+        {loading ? "생성 중..." : "자막 생성"}
+      </button>
+
+      {/* 결과 영역: 항상 표시 → 완료된 자막은 여기 아래에 나옵니다 */}
+      <section className="space-y-2 border rounded-lg p-4 bg-gray-50 min-h-[120px]">
+        <h2 className="text-xl font-semibold">결과 (완료된 자막)</h2>
+        {loading && (
+          <p className="text-gray-500">
+            변환 중입니다. 잠시만 기다려 주세요...
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+        )}
+        {error && <p className="text-red-600 font-medium">{error}</p>}
+        {!loading && data?.text !== undefined && (
+          <>
+            <textarea
+              className="w-full h-64 border p-2 rounded bg-white"
+              value={data.text}
+              readOnly
+              placeholder="자막이 여기에 표시됩니다."
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            {data?.segments && (
+              <details className="border p-3 rounded bg-white mt-2">
+                <summary>segments(타임스탬프) 보기</summary>
+                <pre className="overflow-auto text-sm">
+                  {JSON.stringify(data.segments, null, 2)}
+                </pre>
+              </details>
+            )}
+          </>
+        )}
+        {!loading && !error && !data && (
+          <p className="text-gray-400">
+            자막 생성을 누르면 완료된 자막이 이 영역에 표시됩니다.
+          </p>
+        )}
+      </section>
+    </main>
   );
 }
